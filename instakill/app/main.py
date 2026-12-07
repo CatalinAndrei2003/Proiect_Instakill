@@ -7,11 +7,18 @@ from app.services.social_service import SocialService
 from app.search.index import SearchIndex
 from app.feed.service import FeedService
 from app.moderation.factory import create_spam_filter
+from app.moderation.classifier import ClassifierSpamFilter
+from app.moderation.llm_filter import LLMSpamFilter
+from app.moderation.service import ModerationService
 
 repo = SocialRepository()
 social = SocialService(repo, create_spam_filter())
 feed = FeedService(repo)
 search_index = SearchIndex(repo)
+moderation = ModerationService(
+    classifier_filter=ClassifierSpamFilter(),
+    llm_filter=LLMSpamFilter(),
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -44,6 +51,15 @@ class PostUpdate(BaseModel):
         value=value.strip()
         if not value: raise ValueError('content must not be blank')
         return value
+class ModerationCheckRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    @field_validator('text')
+    @classmethod
+    def text_not_blank(cls, value):
+        value = value.strip()
+        if not value:
+            raise ValueError('text must not be blank')
+        return value
 @app.get('/users')
 def list_users(): return [u.model_dump(mode='json') for u in social.list_users()]
 @app.get('/users/{user_id}')
@@ -55,6 +71,9 @@ def get_user(user_id:int):
 def create_user(body:UserCreate):
     try:return social.register_user(body.username).model_dump(mode='json')
     except Exception as e: raise HTTPException(409,str(e))
+@app.post('/moderation/check')
+def moderation_check(body: ModerationCheckRequest):
+    return moderation.check(body.text)
 @app.put('/users/{user_id}')
 def update_user(user_id:int,body:UserCreate):
     try:
