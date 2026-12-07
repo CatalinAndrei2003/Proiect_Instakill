@@ -30,15 +30,39 @@ class SocialRepository:
         with get_connection(self.db_path) as c:
             r=c.execute('SELECT * FROM post WHERE id=?',(post_id,)).fetchone()
             return Post(**dict(r)) if r else None
-    def create_post(self, user_id, content):
-        with get_connection(self.db_path) as c:
-            cur=c.execute('INSERT INTO post(user_id,content) VALUES (?,?)',(user_id,content)); r=c.execute('SELECT * FROM post WHERE id=?',(cur.lastrowid,)).fetchone()
-            return Post(**dict(r))
-    def update_post(self, post_id, content):
-        with get_connection(self.db_path) as c:
-            changed=c.execute('UPDATE post SET content=? WHERE id=?',(content,post_id)).rowcount
-            r=c.execute('SELECT * FROM post WHERE id=?',(post_id,)).fetchone()
-            return Post(**dict(r)) if changed and r else None
+    def create_post(self, user_id, content, spam_status="unchecked"):
+    with get_connection(self.db_path) as c:
+        cur = c.execute(
+            """
+            INSERT INTO post(user_id, content, spam_status)
+            VALUES (?, ?, ?)
+            """,
+            (user_id, content, spam_status)
+        )
+
+        r = c.execute(
+            "SELECT * FROM post WHERE id=?",
+            (cur.lastrowid,)
+        ).fetchone()
+
+        return Post(**dict(r))
+    def update_post(self, post_id, content, spam_status="unchecked"):
+    with get_connection(self.db_path) as c:
+        changed = c.execute(
+            """
+            UPDATE post
+            SET content=?, spam_status=?
+            WHERE id=?
+            """,
+            (content, spam_status, post_id)
+        ).rowcount
+
+        r = c.execute(
+            "SELECT * FROM post WHERE id=?",
+            (post_id,)
+        ).fetchone()
+
+        return Post(**dict(r)) if changed and r else None
     def delete_post(self, post_id):
         with get_connection(self.db_path) as c: return c.execute('DELETE FROM post WHERE id=?',(post_id,)).rowcount
     def get_search_posts(self):
