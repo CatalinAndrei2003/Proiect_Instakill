@@ -37,7 +37,14 @@ def http_post_json(url: str, payload: dict, timeout: float) -> dict:
     )
 
     with urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+        raw_response = response.read().decode("utf-8")
+
+    try:
+        return json.loads(raw_response)
+    except json.JSONDecodeError as exc:
+        raise FunnyfyInvalidToolCall(
+            "The LLM returned invalid JSON."
+        ) from exc
 
 
 class FunnyfyService:
@@ -147,6 +154,10 @@ class FunnyfyService:
                     payload,
                     self.timeout,
                 )
+            except FunnyfyInvalidToolCall:
+                if attempt == 1:
+                    raise
+                continue
             except Exception as exc:
                 raise FunnyfyUnavailable(
                     "The LLM server is unavailable."
