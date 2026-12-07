@@ -10,6 +10,11 @@ from app.moderation.factory import create_spam_filter
 from app.moderation.classifier import ClassifierSpamFilter
 from app.moderation.llm_filter import LLMSpamFilter
 from app.moderation.service import ModerationService
+from app.services.funnyfy_service import (
+    FunnyfyService,
+    FunnyfyUnavailable,
+    FunnyfyInvalidToolCall,
+)
 
 repo = SocialRepository()
 social = SocialService(repo, create_spam_filter())
@@ -19,6 +24,7 @@ moderation = ModerationService(
     classifier_filter=ClassifierSpamFilter(),
     llm_filter=LLMSpamFilter(),
 )
+funnyfy = FunnyfyService()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -59,6 +65,18 @@ class ModerationCheckRequest(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError('text must not be blank')
+        return value
+class FunnyfyRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+    @field_validator('text')
+    @classmethod
+    def text_not_blank(cls, value):
+        value = value.strip()
+
+        if not value:
+            raise ValueError('text must not be blank')
+
         return value
 @app.get('/users')
 def list_users(): return [u.model_dump(mode='json') for u in social.list_users()]
@@ -101,6 +119,22 @@ def create_post(body: PostCreate):
         return post.model_dump(mode='json')
     except LookupError as e:
         raise HTTPException(404, str(e))
+@app.post('/funnyfy')
+def funnyfy_post(body: FunnyfyRequest):
+    try:
+        return funnyfy.rewrite(body.text)
+
+    except FunnyfyUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail='LLM server is unavailable or timed out.'
+        )
+
+    except FunnyfyInvalidToolCall:
+        raise HTTPException(
+            status_code=502,
+            detail='LLM returned an invalid tool call.'
+        )
 @app.put('/posts/{post_id}')
 def update_post(post_id:int,body:PostUpdate):
     p=social.edit_post(post_id,body.content)
