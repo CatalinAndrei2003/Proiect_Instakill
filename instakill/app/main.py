@@ -6,8 +6,13 @@ from app.repositories.social_repository import SocialRepository
 from app.services.social_service import SocialService
 from app.search.index import SearchIndex
 from app.feed.service import FeedService
+from app.moderation.factory import create_spam_filter
 
-repo=SocialRepository(); social=SocialService(repo); feed=FeedService(repo); search_index=SearchIndex(repo)
+repo = SocialRepository()
+social = SocialService(repo, create_spam_filter())
+feed = FeedService(repo)
+search_index = SearchIndex(repo)
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db(); search_index.rebuild(); yield
