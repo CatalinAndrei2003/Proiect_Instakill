@@ -17,3 +17,4 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["app*"]
+moderation = ["transformers>=4.40", "torch>=2.2"]
