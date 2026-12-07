@@ -74,16 +74,28 @@ def get_post(post_id:int):
     p=social.get_post(post_id)
     if not p: raise HTTPException(404,'post not found')
     return p.model_dump(mode='json')
-@app.post('/posts',status_code=201)
-def create_post(body:PostCreate):
+@app.post('/posts', status_code=201)
+def create_post(body: PostCreate):
     try:
-        post=social.publish_post(body.user_id,body.content); search_index.rebuild(); return post.model_dump(mode='json')
-    except LookupError as e: raise HTTPException(404,str(e))
+        post = social.publish_post(body.user_id, body.content)
+        search_index.rebuild()
+        return post.model_dump(mode='json')
+    except LookupError as e:
+        raise HTTPException(404, str(e))
 @app.put('/posts/{post_id}')
 def update_post(post_id:int,body:PostUpdate):
     p=social.edit_post(post_id,body.content)
     if not p: raise HTTPException(404,'post not found')
     search_index.rebuild(); return p.model_dump(mode='json')
+@app.patch('/posts/{post_id}')
+def patch_post(post_id: int, body: PostUpdate):
+    post = social.edit_post(post_id, body.content)
+
+    if not post:
+        raise HTTPException(404, 'post not found')
+
+    search_index.rebuild()
+    return post.model_dump(mode='json')
 @app.delete('/posts/{post_id}',status_code=204)
 def delete_post(post_id:int):
     if not social.remove_post(post_id): raise HTTPException(404,'post not found')
