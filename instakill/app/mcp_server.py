@@ -12,7 +12,8 @@ from pydantic import Field
 from mcp.types import ToolAnnotations
 from mcp.server.mcpserver.exceptions import ToolError
 
-from app.main import search_index
+from app.main import search_index, feed
+from typing import Annotated, Literal
 
 def get_transport_security() -> TransportSecuritySettings:
     """Configure allowed hosts for localhost and the public tunnel."""
@@ -92,6 +93,57 @@ def search_posts(
         raise ToolError(
             "Search is temporarily unavailable."
         ) from None
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=True,
+        open_world_hint=False,
+    )
+)
+def get_feed(
+    strategy: Annotated[
+        Literal["for_you", "chronological", "learned"],
+        Field(description="Feed ranking strategy.")
+    ] = "for_you",
+    limit: Annotated[
+        int,
+        Field(ge=1, le=50)
+    ] = 20,
+) -> dict:
+    """
+    Retrieve the InstaKill feed for the configured demo user.
+
+    Args:
+        strategy: Feed strategy: for_you, chronological or learned.
+        limit: Maximum number of posts, between 1 and 50.
+
+    Returns:
+        The selected feed and its posts.
+    """
+
+    try:
+        # The model cannot choose the user.
+        demo_user_id = int(os.getenv("MCP_USER_ID", ""))
+
+        if demo_user_id <= 0:
+            raise ValueError("Invalid demo user ID.")
+
+        return feed.get_feed(
+            user_id=demo_user_id,
+            limit=limit,
+            strategy=strategy,
+        )
+
+    except (ValueError, LookupError):
+        raise ToolError(
+            "Feed is unavailable. Check the demo user and arguments."
+        ) from None
+
+    except Exception:
+        raise ToolError(
+            "Feed service is temporarily unavailable."
+        ) from None
+
 
 
 def main():
