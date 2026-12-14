@@ -6,6 +6,13 @@ import os
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 
+from typing import Annotated
+
+from pydantic import Field
+from mcp.types import ToolAnnotations
+from mcp.server.mcpserver.exceptions import ToolError
+
+from app.main import search_index
 
 def get_transport_security() -> TransportSecuritySettings:
     """Configure allowed hosts for localhost and the public tunnel."""
@@ -32,6 +39,59 @@ def get_transport_security() -> TransportSecuritySettings:
 
 # Create the MCP server.
 mcp = MCPServer("InstaKill")
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=True,
+        open_world_hint=False,
+    )
+)
+def search_posts(
+    query: Annotated[
+        str,
+        Field(min_length=1, max_length=500)
+    ],
+    limit: Annotated[
+        int,
+        Field(ge=1, le=20)
+    ] = 10,
+) -> dict:
+    """
+    Search InstaKill posts using semantic similarity.
+
+    Args:
+        query: Text describing the posts to search for.
+        limit: Maximum number of results, between 1 and 20.
+
+    Returns:
+        The original query and matching posts.
+    """
+
+    query = query.strip()
+
+    if not query:
+        raise ToolError("Search query cannot be empty.")
+
+    try:
+        # The REST endpoint also rebuilds the index
+        # when it has not been initialized.
+        if not search_index.posts:
+            search_index.rebuild()
+
+        results = search_index.search(query, limit)
+
+        return {
+            "query": query,
+            "results": results,
+        }
+
+    except ToolError:
+        raise
+
+    except Exception:
+        raise ToolError(
+            "Search is temporarily unavailable."
+        ) from None
 
 
 def main():
