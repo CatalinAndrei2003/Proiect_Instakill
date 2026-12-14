@@ -19,6 +19,7 @@ from app.main import (
 )
 
 from app.main import moderation as moderation_service
+from app.main import social as social_service
 
 from app.services.funnyfy_service import (
     FunnyfyUnavailable,
@@ -232,6 +233,61 @@ def check_spam(
     except Exception:
         raise ToolError(
             "Spam moderation is temporarily unavailable."
+        ) from None
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=False,
+        open_world_hint=False,
+    )
+)
+def create_post(
+    content: Annotated[str, Field(min_length=1, max_length=5000)],
+) -> dict:
+    """
+    Create a new post in InstaKill for the configured demo user.
+
+    Args:
+        content: The content of the post, between 1 and 5000 characters.
+
+    Returns:
+        The newly created post.
+    """
+    content = content.strip()
+
+    if not content:
+        raise ToolError("Post content cannot be empty.")
+
+    try:
+        demo_user_id = int(os.getenv("MCP_USER_ID", ""))
+
+        if demo_user_id <= 0:
+            raise ValueError("Invalid demo user ID.")
+
+    except ValueError:
+        raise ToolError(
+            "A valid MCP_USER_ID must be configured."
+        ) from None
+
+    try:
+        post = social_service.publish_post(
+            demo_user_id,
+            content,
+        )
+
+        # Keep the search index synchronized with the database.
+        search_index.rebuild()
+
+        return post.model_dump(mode="json")
+
+    except LookupError:
+        raise ToolError(
+            "The configured demo user was not found."
+        ) from None
+
+    except Exception:
+        raise ToolError(
+            "The post could not be created."
         ) from None
 
 def main():
