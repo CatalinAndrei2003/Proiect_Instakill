@@ -210,16 +210,19 @@ class SocialRepository:
                 for r in c.execute(f"SELECT * FROM {table}")
             ]
 
-    def learned_signal_data(self, user_id, now):
+     def learned_signal_data(self, user_id, now):
         """
         Return user activity and post popularity statistics
-        needed by the learned feed strategy.
+        using only interactions available at the given moment.
         """
+        from datetime import timedelta, timezone
 
         if now.tzinfo is None:
             now = now.replace(tzinfo=timezone.utc)
         else:
             now = now.astimezone(timezone.utc)
+
+        now_stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
         cutoff = (
                 now - timedelta(days=365)
@@ -231,8 +234,9 @@ class SocialRepository:
                 SELECT COUNT(*)
                 FROM "like"
                 WHERE user_id = ?
+                  AND created_at <= ?
                 """,
-                (user_id,)
+                (user_id, now_stamp)
             ).fetchone()[0]
 
             rows = c.execute(
@@ -250,10 +254,12 @@ class SocialRepository:
                         0
                     ) AS recent_likes
                 FROM post p
-                LEFT JOIN "like" l ON l.post_id = p.id
+                LEFT JOIN "like" l
+                    ON l.post_id = p.id
+                    AND l.created_at <= ?
                 GROUP BY p.id
                 """,
-                (cutoff,)
+                (cutoff, now_stamp)
             ).fetchall()
 
             post_stats = {
