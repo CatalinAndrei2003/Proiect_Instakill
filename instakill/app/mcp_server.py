@@ -12,7 +12,19 @@ from pydantic import Field
 from mcp.types import ToolAnnotations
 from mcp.server.mcpserver.exceptions import ToolError
 
-from app.main import search_index, feed
+from app.main import (
+    search_index,
+    feed,
+    funnyfy as funnyfy_service,
+)
+
+from app.main import moderation as moderation_service
+
+from app.services.funnyfy_service import (
+    FunnyfyUnavailable,
+    FunnyfyInvalidToolCall,
+)
+
 from typing import Annotated, Literal
 
 def get_transport_security() -> TransportSecuritySettings:
@@ -145,6 +157,82 @@ def get_feed(
         ) from None
 
 
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=True,
+        open_world_hint=False,
+    )
+)
+def funnyfy(
+    text: Annotated[
+        str,
+        Field(min_length=1, max_length=500)
+    ],
+) -> dict:
+    """
+    Rewrite a text to make it funnier using the local LLM.
+
+    Args:
+        text: Original text to rewrite, between 1 and 500 characters.
+
+    Returns:
+        Original text, funny rewrite, selected style and model name.
+    """
+
+    text = text.strip()
+
+    if not text:
+        raise ToolError("Text cannot be empty.")
+
+    try:
+        return funnyfy_service.rewrite(text)
+
+    except FunnyfyUnavailable:
+        raise ToolError(
+            "Funnyfy is temporarily unavailable because the LLM server "
+            "cannot be reached."
+        ) from None
+
+    except FunnyfyInvalidToolCall:
+        raise ToolError(
+            "The LLM could not generate a valid funny rewrite."
+        ) from None
+
+    except Exception:
+        raise ToolError(
+            "Funnyfy service is temporarily unavailable."
+        ) from None
+
+@mcp.tool(
+    annotations=ToolAnnotations(
+        read_only_hint=True,
+        open_world_hint=False,
+    )
+)
+def check_spam(
+    text: Annotated[str, Field(min_length=1, max_length=5000)],
+) -> dict:
+    """
+    Check whether a text message is spam using both moderation filters.
+
+    Args:
+        text: The message to analyze, between 1 and 5000 characters.
+
+    Returns:
+        The spam detection results from the classifier and LLM filters.
+    """
+    text = text.strip()
+
+    if not text:
+        raise ToolError("Text cannot be empty.")
+
+    try:
+        return moderation_service.check(text)
+
+    except Exception:
+        raise ToolError(
+            "Spam moderation is temporarily unavailable."
+        ) from None
 
 def main():
     """Start the InstaKill MCP server."""
