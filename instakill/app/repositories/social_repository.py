@@ -3,7 +3,7 @@
 
 from app.db.database import get_connection
 from app.domain.models import User, Post
-
+from datetime import datetime, timedelta, timezone
 
 class SocialRepository:
     def __init__(self, db_path=None):
@@ -209,3 +209,59 @@ class SocialRepository:
                 dict(r)
                 for r in c.execute(f"SELECT * FROM {table}")
             ]
+
+    def learned_signal_data(self, user_id, now):
+        """
+        Return user activity and post popularity statistics
+        needed by the learned feed strategy.
+        """
+
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        else:
+            now = now.astimezone(timezone.utc)
+
+        cutoff = (
+                now - timedelta(days=365)
+        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+        with get_connection(self.db_path) as c:
+            user_likes_count = c.execute(
+                """
+                SELECT COUNT(*)
+                FROM "like"
+                WHERE user_id = ?
+                """,
+                (user_id,)
+            ).fetchone()[0]
+
+            rows = c.execute(
+                """
+                SELECT
+                    p.id AS post_id,
+                    COUNT(l.user_id) AS lifetime_likes,
+                    COALESCE(
+                        SUM(
+                            CASE
+                                WHEN l.created_at >= ? THEN 1
+                                ELSE 0
+                            END
+                        ),
+                        0
+                    ) AS recent_likes
+                FROM post p
+                LEFT JOIN "like" l ON l.post_id = p.id
+                GROUP BY p.id
+                """,
+                (cutoff,)
+            ).fetchall()
+
+            post_stats = {
+                int(row["post_id"]): {
+                    "lifetime": int(row["lifetime_likes"]),
+                    "recent": int(row["recent_likes"]),
+                }
+                for row in rows
+            }
+
+        return int(user_likes_count), post_stats
