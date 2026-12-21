@@ -1,4 +1,3 @@
-
 """InstaKill MCP server."""
 
 import os
@@ -305,7 +304,6 @@ def main():
         streamable_http_path="/mcp",
         transport_security=security,
     )
-
 
 if __name__ == "__main__":
     main()
