@@ -1,4 +1,3 @@
-
 """MLP inference for the learned InstaKill feed strategy."""
 
 from functools import lru_cache
@@ -45,7 +44,6 @@ def load_model():
     if features != EXPECTED_FEATURES:
         raise ValueError("Unexpected feature order in the MLP model.")
 
-    if model["W1"].shape != (6, 16):
         raise ValueError("Invalid W1 shape.")
 
     if model["b1"].shape != (16,):
@@ -57,7 +55,6 @@ def load_model():
     if model["b2"].shape != (1,):
         raise ValueError("Invalid b2 shape.")
 
-    if model["mu"].shape != (6,) or model["sd"].shape != (6,):
         raise ValueError("Invalid normalization parameters.")
 
     if not all(
@@ -77,7 +74,6 @@ def predict(features):
     Predict P(like) for one or more posts.
 
     Args:
-        features: Array with shape (N, 6), using the notebook feature order.
 
     Returns:
         NumPy array containing one probability per post.
@@ -90,9 +86,7 @@ def predict(features):
     if features.ndim == 1:
         features = features.reshape(1, -1)
 
-    if features.ndim != 2 or features.shape[1] != 6:
         raise ValueError(
-            "Features must have shape (N, 6)."
         )
 
     if not np.isfinite(features).all():
